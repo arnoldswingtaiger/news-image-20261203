@@ -1,8 +1,9 @@
 // A news-image-daily entry (Node 22, standard library only): the finished
 // front page sits beside this file as entry.png, and this program writes it
 // to /output/entry.png. Before copying it reads the picture's own header and
-// refuses to write a file that is not a 1024x1024 PNG inside the gate's
-// 1 MiB cap, so a bad picture fails loudly here instead of at the gate.
+// trailer and refuses to write a file that is not a complete 1024x1024 PNG
+// inside the gate's 1 MiB cap, so a bad or truncated picture fails loudly
+// here instead of at the gate.
 // The copy is byte for byte the same file every run, so two runs agree.
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -37,6 +38,13 @@ const width = bytes.readUInt32BE(16);
 const height = bytes.readUInt32BE(20);
 if (width !== WANT_W || height !== WANT_H) {
   throw new Error(`entry.png is ${width}x${height}, expected ${WANT_W}x${WANT_H}`);
+}
+// A complete PNG ends with the 12-byte IEND chunk (zero length, 'IEND',
+// fixed CRC). A file with a valid header but no trailer is truncated, so
+// refuse it rather than handing the gate half a picture.
+const PNG_IEND = [0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
+if (bytes.length < 12 || !PNG_IEND.every((v, i) => bytes[bytes.length - 12 + i] === v)) {
+  throw new Error('entry.png has no IEND trailer — the PNG is truncated');
 }
 
 mkdirSync(OUT_DIR, { recursive: true });
